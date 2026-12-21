@@ -4,9 +4,9 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/lennan747/mihomo-cli/ci.yml?branch=master&label=ci)](https://github.com/lennan747/mihomo-cli/actions)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-管理本机 mihomo (Clash Meta) 实例的命令行工具。通过 mihomo 的外部控制器 REST API（默认 `http://127.0.0.1:9090`）与 `systemctl --user` 用户服务进行交互，提供状态查看、节点切换、延迟测试、日志跟踪、订阅更新、内核升级等功能。
+管理本机 mihomo (Clash Meta) 实例的命令行工具。通过 mihomo 的外部控制器 REST API（默认 `http://127.0.0.1:9090`）与 `systemctl --user` 用户服务进行交互，提供状态查看、节点切换、延迟测试、日志跟踪、运行时设置、订阅更新、内核升级等功能。
 
-> **能力边界**：mihomo-cli 只是 mihomo 内核的控制端，**不包含内核本体**，也不提供 GUI、系统代理开关或 TUN 接管。它管理的是本机已部署并运行的 mihomo 实例；若尚未部署内核，请先按 mihomo 官方文档安装并启动，再用本工具管理。它也**不替代** Clash Verge 等「内核 + GUI + 系统代理/TUN」一体化客户端。
+> **能力边界**：mihomo-cli 只是 mihomo 内核的控制端，**不包含内核本体**，也不提供 GUI 或系统代理/TUN 接管实现（`config set --tun on` 仅切换内核已有的 TUN 运行时开关，前提是 `config.yaml` 已配置可用的 TUN 参数且具备相应权限）。它管理的是本机已部署并运行的 mihomo 实例；若尚未部署内核，请先按 mihomo 官方文档安装并启动，再用本工具管理。它也**不替代** Clash Verge 等「内核 + GUI + 系统代理/TUN」一体化客户端。
 
 ## 特性
 
@@ -14,7 +14,8 @@
 - **节点管理**：节点/策略组列表、延迟测试（单节点并发测或按组整体测）、切换选中节点。
 - **分流与连接**：分流规则列表、活动连接查看（含链路与流量）、一键关闭全部连接。
 - **实时日志**：WebSocket 跟踪 mihomo 日志流，按级别过滤，Ctrl-C 退出。
-- **热操作**：运行模式切换、配置热重载，均不重启服务。
+- **运行时设置**：`config show` 查看当前运行配置（mode、日志级别、局域网、IPv6、嗅探、TCP 并发、TUN 与各监听端口）；`config set` 按字段热修改（`PATCH /configs`），只发送指定字段、不写 `config.yaml`，写入后重新读取逐项核对并报告未生效字段。
+- **热操作**：运行模式切换、运行时配置修改、配置热重载，均不重启服务。
 - **服务与订阅**：systemd 用户服务重启/状态查询；命名保存多份订阅、一键切换，手动更新与每小时定时任务走同一脚本。
 - **版本与升级**：对照 GitHub 最新 release 检查更新，调用 `/upgrade` 端点在线升级内核；`self-upgrade` 从 GitHub Releases 下载并 SHA256 校验后原地升级 CLI 自身。
 - **终端样式**：统一的圆角框 dashboard（标题内嵌顶边、底栏汇总），按可见宽度对齐（中文/emoji 不错位），TTY 自适应颜色。
@@ -59,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/lennan747/mihomo-cli/master/install
 ```
 
 - 安装到 `~/.local/bin/mihomo-cli`（可用 `MIHOMO_CLI_INSTALL_DIR` 覆盖）。
-- 指定版本：`MIHOMO_CLI_VERSION=v0.4.0 curl -fsSL https://raw.githubusercontent.com/lennan747/mihomo-cli/master/install.sh | sh`。
+- 指定版本：`MIHOMO_CLI_VERSION=v0.5.0 curl -fsSL https://raw.githubusercontent.com/lennan747/mihomo-cli/master/install.sh | sh`。
 
 Windows（PowerShell 5.1+，x86_64）：
 
@@ -106,6 +107,10 @@ mihomo-cli logs
 # 5. 订阅：查看命名订阅、切换并热重载
 mihomo-cli sub list
 mihomo-cli sub use 机场A --update
+
+# 6. 运行时配置：查看与按字段修改（仅运行时生效，不写 config.yaml）
+mihomo-cli config show
+mihomo-cli config set --ipv6 off --log-level info
 ```
 
 ## 命令
@@ -304,9 +309,90 @@ mihomo-cli mode global   # 切换为全局代理
 
 ### config
 
+运行时配置的查看、修改与热重载。`config show` / `config set` 通过 mihomo 外部控制器读取和修改**当前运行状态**，不会写入 `~/.config/mihomo/config.yaml`；要让修改持久化，请修改 `config.yaml` 后执行 `config reload`（或重启服务）。
+
+#### config show
+
+查看当前运行时配置：`mode`、`log-level`、`allow-lan`（局域网）、`ipv6`、`sniffing`（域名嗅探）、`tcp-concurrent`（TCP 并发）、`tun.enable`（TUN），以及 HTTP / SOCKS / Mixed / Redir / TProxy 五个监听端口；端口为 `0` 时显示 `closed`。
+
+```
+mihomo-cli config show
+```
+
+```
+╭────────────────────────────── Config · runtime ──────────────────────────────╮
+│ setting            value        description                                  │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ mode               rule         运行模式                                     │
+│ log-level          info         日志级别                                     │
+│ allow-lan          off          局域网访问                                   │
+│ ipv6               off          IPv6 解析与连接                              │
+│ sniffing           off          域名嗅探                                     │
+│ tcp-concurrent     off          TCP 并发连接                                 │
+│ tun.enable         off          TUN 虚拟网卡                                 │
+│ http-port          8080         HTTP 监听端口                                │
+│ socks-port         closed       SOCKS 监听端口                               │
+│ mixed-port         7890         混合监听端口                                 │
+│ redir-port         closed       Redir 透明代理端口                           │
+│ tproxy-port        closed       TProxy 透明代理端口                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  仅运行时生效，不写入 config.yaml；重载/重启可能恢复为 config.yaml 的值
+```
+
+> 缺失或类型异常的字段会容错回退：`mode=rule`、`log-level=info`、开关=`off`、端口=`closed`。
+
+#### config set
+
+按字段修改运行时配置（`PATCH /configs`）。只有命令行**显式指定**的字段会发送到内核，请求体使用官方 kebab-case 字段名；`--tun` 只发送 `{"tun": {"enable": <bool>}}`，不会覆盖其他 TUN 参数。**不会写入 `config.yaml`**。
+
+```
+mihomo-cli config set [选项]
+```
+
+| 选项 | 说明 | PATCH 字段 |
+|---|---|---|
+| `--allow-lan <on\|off>` | 局域网访问：允许局域网设备访问代理端口 | `allow-lan` |
+| `--ipv6 <on\|off>` | IPv6 解析与连接 | `ipv6` |
+| `--sniffing <on\|off>` | 域名嗅探（实际效果取决于配置中的嗅探器） | `sniffing` |
+| `--tcp-concurrent <on\|off>` | TCP 并发连接 | `tcp-concurrent` |
+| `--tun <on\|off>` | TUN 模式（仅发送 `enable`） | `tun.enable` |
+| `--log-level <silent\|error\|warning\|info\|debug>` | 日志级别 | `log-level` |
+| `--http-port <0-65535>` | HTTP 监听端口（0 表示关闭该监听） | `port` |
+| `--socks-port <0-65535>` | SOCKS 监听端口（0 表示关闭该监听） | `socks-port` |
+| `--mixed-port <0-65535>` | Mixed 监听端口（0 表示关闭该监听） | `mixed-port` |
+| `--redir-port <0-65535>` | Redir 监听端口（0 表示关闭该监听） | `redir-port` |
+| `--tproxy-port <0-65535>` | TProxy 监听端口（0 表示关闭该监听） | `tproxy-port` |
+
+- 所有选项均可选，但**至少提供一个**；未指定的字段不会出现在请求体里，也不会被改动。
+- 开关值使用 `on` / `off`（同时兼容 `enable` / `disable`、`true` / `false`，大小写不敏感）；日志级别使用 `silent` / `error` / `warning` / `info` / `debug`（大小写不敏感）。
+- 端口范围为 `0`–`65535` 的整数；同一次命令中非零端口不能重复用于多个监听器（如同时给 `--http-port` 与 `--mixed-port` 设同一端口）。
+- 没有指定任何字段、取值非法、端口越界或端口冲突时会在发送请求前直接报错退出，不会改动内核。
+- 示例：
+
+```bash
+mihomo-cli config set --ipv6 off --sniffing on
+mihomo-cli config set --log-level debug --tcp-concurrent on
+mihomo-cli config set --mixed-port 7890 --http-port 7891
+mihomo-cli config set --tun on --allow-lan off
+```
+
+**生效确认与失败处理**：写入（`PATCH /configs`）返回成功后会重新 `GET /configs` 并逐项核对目标值。
+
+- 若某些字段读回后与目标不一致——例如端口被占用或 TUN 无法启动时，mihomo 仍可能返回成功（`204`）——命令以非零退出码报错，并列出未生效字段及其期望值/实际值。
+- 若写入后的读回请求失败，会明确提示「设置请求已提交，但重新读取配置确认失败」，不会误报为请求未执行；此时请稍后用 `mihomo-cli config show` 核对实际状态。
+
+**运行态限制与风险**：
+
+- **仅运行时生效**：`config set` 不写 `config.yaml`。执行 `config reload`、重启服务或订阅更新脚本触发重载后，相关设置可能恢复为 `config.yaml` 中的值；需要持久化请编辑 `config.yaml` 再 `config reload`。
+- **TUN**：开启/切换 TUN 需要当前配置包含可用的 TUN 参数（如 `tun` 段、`stack`、`auto-route` 等）以及相应的系统权限（创建虚拟网卡/修改路由与 DNS 通常需要 root 或 `CAP_NET_ADMIN` 等能力）；内核会重建虚拟网卡、DNS 劫持与路由，现有连接可能中断，权限或配置不足时可能无法启动（随后由读回校验报告未生效）。
+- **端口**：修改监听端口会让内核重建相关监听器；端口已被占用或配置冲突时可能失败，**原监听可能中断**（即使内核返回成功，读回校验也会报告未生效）。
+- **局域网（allow-lan）**：开启后同一网络中的其他设备可访问代理端口，请同时确认 `bind-address`、访问控制与网络环境可信，避免在公共网络上开启。
+- **日志级别**：`debug` 会输出更详细的连接信息，可能包含目标域名/地址等敏感数据，排查完成后建议切回 `info` 或更高等级。
+- **读回校验的边界**：校验只覆盖本次显式指定的字段，且只能确认内核当前状态；若在两次请求之间被其他管理端（如 GUI/另一个 CLI）修改，结果以读回值为准。
+
 #### config reload
 
-热重载 `~/.config/mihomo/config.yaml`（`PUT /configs?force=true`），不重启服务。
+热重载 `~/.config/mihomo/config.yaml`（`PUT /configs?force=true`），不重启服务。与 `config set` 不同，它重新加载配置文件，**可能覆盖运行时修改**。
 
 ```
 mihomo-cli config reload
@@ -463,7 +549,7 @@ mihomo-cli self-upgrade [--check] [--version <vX.Y.Z>] [--force]
 ```bash
 mihomo-cli self-upgrade              # 升级到最新版
 mihomo-cli self-upgrade --check      # 只看是否有新版本
-mihomo-cli self-upgrade --version v0.4.0
+mihomo-cli self-upgrade --version v0.5.0
 ```
 
 > - 支持平台：Linux x86_64、macOS arm64、Windows x86_64（与发布资产一致）；其他平台会明确报错。
@@ -510,13 +596,15 @@ API 鉴权密钥按以下顺序解析：
 - `策略组 xxx 不存在`：用 `mihomo-cli group list` 查看实际策略组名（区分大小写，含中文/emoji 的名称需加引号）。
 - `等待 10 秒后 API 仍未恢复`：重启后未起来，用 `mihomo-cli logs` 或 `journalctl --user -u mihomo` 查看服务日志。
 - `查询最新版本失败`：GitHub 直连与代理均失败，检查本机代理端口 7890 是否可用。
+- `设置请求已提交，但以下字段未生效`：检查端口占用、TUN 权限/配置或 `mihomo-cli logs`；用 `mihomo-cli config show` 查看当前实际值。
+- `设置请求已提交，但重新读取配置确认失败`：写入已发出但状态确认失败，稍后用 `mihomo-cli config show` 核对实际值。
 - secret 未配置时如果 API 返回 401，确认 `~/.config/mihomo/mihomo.env` 中 `MIHOMO_SECRET` 与 `config.yaml` 的 `external-controller` 密钥一致。
 
 ## 开发
 
 ```bash
 cargo build
-cargo test                        # 单元测试（纯函数：字节格式化/环境文件解析/URL 拼接/版本比较）
+cargo test                        # 单元测试（纯函数：字节格式化/环境文件解析/URL 拼接/版本比较/配置容错映射/运行时配置校验与读回对比）
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo build --release --locked
@@ -530,9 +618,9 @@ src/cli.rs       clap 派生宏定义的全部子命令/参数
 src/api.rs       ApiClient：REST API 薄封装（鉴权/编码/错误中文化）
 src/env.rs       secret 解析（命令行/环境变量/mihomo.env 文件回退）
 src/github.rs    GitHub Release 查询与版本号比较（version / self-upgrade 复用）
-src/models.rs    API 响应的 serde 模型
+src/models.rs    API 响应的 serde 模型（含 /configs 容错映射）
 src/ui.rs        终端渲染工具箱（圆角框 / 表格 dashboard / 可见宽度对齐 / TTY 自适应颜色）
-src/cmds/        每个子命令一个模块（status/proxy/group/rule/conn/logs/mode/config/service/sub/version/upgrade/self_upgrade）
+src/cmds/        每个子命令一个模块（status/proxy/group/rule/conn/logs/mode/config（show/set/reload）/service/sub/version/upgrade/self_upgrade）
 ```
 
 新增子命令的惯例：在 `cli.rs` 的 `Command` 枚举加变体并写中文 doc 注释 → 在 `cmds/` 下建同名模块 → 在 `main.rs` 的 match 中分发。

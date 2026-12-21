@@ -4,10 +4,11 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [Unreleased]
+## [0.5.0] - 2026-12-20
 
 ### 新增
 
+- `config show` / `config set`：查看并修改 mihomo 运行时配置（mode、log-level、allow-lan、ipv6、sniffing、tcp-concurrent、tun.enable 与 HTTP/SOCKS/Mixed/Redir/TProxy 端口）。`config set` 只发送显式指定的字段（`PATCH /configs`；`--tun` 仅发送 `{"enable": bool}`），不写 `config.yaml`；写入后重新读取逐项校验，未生效字段或读回失败都会明确报错。开关取值为 `on`/`off`（兼容 `enable`/`disable`、`true`/`false`，大小写不敏感），非法值、空修改与端口冲突在发请求前报错。
 - `sub` 支持命名多订阅：`sub add <名称> <URL>` 保存（`~/.config/mihomo/subscriptions/<名称>.url`，0600；重名需 `--force`）、`sub list` 列表（地址默认脱敏，★ 标记生效项）、`sub use <名称> [--update]` 切换、`sub remove <名称>` 删除（生效中的订阅需先切换走）。切换时同步改写 `subscription.url` 与 `subscriptions/current`，更新脚本与每小时定时任务无需改动。
 - `sub set-url` 现在只设置「未命名」的当前地址，并清除命名订阅标记；`sub url` 会标注当前地址来自哪个命名订阅。
 

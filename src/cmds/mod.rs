@@ -33,6 +33,15 @@ pub fn human_bytes(n: u64) -> String {
     }
 }
 
+/// 布尔开关的统一文本表示，与 `config set` 的 on/off 取值及 `config show` 输出一致
+pub fn on_off(value: bool) -> &'static str {
+    if value {
+        "on"
+    } else {
+        "off"
+    }
+}
+
 /// 统计各取值出现次数，格式化为 `key=count`（按次数降序、同次数按名称升序），键名 dim 着色。
 /// 用于表格底栏汇总，如 `Selector=12  Fallback=1`。
 pub fn histogram<'a, I: Iterator<Item = &'a str>>(items: I) -> String {
@@ -51,7 +60,13 @@ pub fn histogram<'a, I: Iterator<Item = &'a str>>(items: I) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::human_bytes;
+    use super::{human_bytes, on_off};
+
+    #[test]
+    fn 开关文本() {
+        assert_eq!(on_off(true), "on");
+        assert_eq!(on_off(false), "off");
+    }
 
     #[test]
     fn 小于_1kb_输出整数() {

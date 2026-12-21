@@ -20,7 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/lennan747/mihomo-cli/master/install
 ```
 
 - 安装到 `~/.local/bin/mihomo-cli`（可用 `MIHOMO_CLI_INSTALL_DIR` 覆盖）。
-- 指定版本：`MIHOMO_CLI_VERSION=v0.4.0 curl -fsSL ... | sh`。
+- 指定版本：`MIHOMO_CLI_VERSION=v0.5.0 curl -fsSL ... | sh`。
 
 Windows（PowerShell 5.1+，x86_64）：
 
@@ -33,7 +33,7 @@ irm https://raw.githubusercontent.com/lennan747/mihomo-cli/master/install.ps1 | 
 安装后确认版本：
 
 ```shell
-mihomo-cli --version   # 应输出版本号，与安装的 release 一致（如 mihomo-cli 0.4.0）
+mihomo-cli --version   # 应输出版本号，与安装的 release 一致（如 mihomo-cli 0.5.0）
 ```
 
 ## Step 2 — 验证 / Verify

@@ -2,7 +2,7 @@
 
 ## 项目概述
 
-mihomo-cli 是一个用 Rust 编写的命令行工具，用于管理本机运行的 mihomo (Clash Meta) 代理内核。它通过 mihomo 的外部控制器 REST API（默认 `http://127.0.0.1:9090`）与 `systemctl --user` 用户服务进行交互，提供状态查看、节点切换、延迟测试、日志跟踪、订阅更新、内核升级、客户端自升级等功能。
+mihomo-cli 是一个用 Rust 编写的命令行工具，用于管理本机运行的 mihomo (Clash Meta) 代理内核。它通过 mihomo 的外部控制器 REST API（默认 `http://127.0.0.1:9090`）与 `systemctl --user` 用户服务进行交互，提供状态查看、节点切换、延迟测试、日志跟踪、运行时设置、订阅更新、内核升级、客户端自升级等功能。
 
 所有用户界面文案、注释和错误提示均为**简体中文**。
 
@@ -30,9 +30,9 @@ Rust edition 2021，无 workspace，单 crate（`rust-version = 1.80`）。GitHu
 - `src/api.rs` — `ApiClient`：对 REST API 的薄封装（get/put/patch/delete/post），统一处理 Bearer 鉴权、URL 路径段百分号编码（节点名含中文和 emoji）、错误信息中文化
 - `src/env.rs` — secret 解析：命令行/环境变量优先，否则读 `~/.config/mihomo/mihomo.env`
 - `src/github.rs` — GitHub Release 查询与版本号比较的共享工具（GitHub API → 302 跳转，直连失败回退本机 7890 代理；`normalize_version`），供 `version` 与 `self-upgrade` 复用
-- `src/models.rs` — API 响应的 serde 模型（Version/Configs/Proxy/Rule/Connection 等）
+- `src/models.rs` — API 响应的 serde 模型（Version/Configs/Proxy/Rule/Connection 等）；`Configs` 对 `/configs` 缺失字段、`null` 与类型异常做容错映射（mode=`rule`、log-level=`info`、开关=`false`、端口=未监听）
 - `src/ui.rs` — 终端渲染工具箱：圆角框（`Box`）+ 表格 dashboard（`table_dashboard`）+ 键值面板（`kv_panel`）+ 状态条（`status_bar`）；可见宽度按 CJK=2 计算、ANSI 不计宽，颜色仅在 TTY 且未设 `NO_COLOR` 时启用。**所有表格/框线输出必须走此模块**，参考 qq-triage 的样式
-- `src/cmds/` — 每个子命令一个模块：`status`、`proxy`（list/test/select/update；策略组名与节点名支持唯一子串匹配，见 `proxy::resolve`）、`group`、`rule`、`conn`、`logs`（WebSocket 实时日志）、`mode`、`config`（热重载）、`service`（systemd 用户服务）、`sub`（订阅管理：命名订阅 list/add/use/remove 与 url/set-url/update；数据在 `~/.config/mihomo/subscriptions/`，`subscription.url` 始终是更新脚本读取的当前地址）、`version`（查 GitHub 最新 release）、`upgrade`（调 `/upgrade` 自升级内核）、`self_upgrade`（从 GitHub Releases 下载并 SHA256 校验后原地替换 CLI 自身）；`cmds/mod.rs` 提供共享工具函数如 `human_bytes`
+- `src/cmds/` — 每个子命令一个模块：`status`、`proxy`（list/test/select/update；策略组名与节点名支持唯一子串匹配，见 `proxy::resolve`）、`group`、`rule`、`conn`、`logs`（WebSocket 实时日志）、`mode`、`config`（show/set/reload：查看运行时配置、按字段 PATCH `/configs` 并读回校验、热重载）、`service`（systemd 用户服务）、`sub`（订阅管理：命名订阅 list/add/use/remove 与 url/set-url/update；数据在 `~/.config/mihomo/subscriptions/`，`subscription.url` 始终是更新脚本读取的当前地址）、`version`（查 GitHub 最新 release）、`upgrade`（调 `/upgrade` 自升级内核）、`self_upgrade`（从 GitHub Releases 下载并 SHA256 校验后原地替换 CLI 自身）；`cmds/mod.rs` 提供共享工具函数如 `human_bytes`、`on_off`
 
 新增子命令的惯例：在 `cli.rs` 的 `Command` 枚举加变体并写中文 doc 注释 → 在 `cmds/` 下建同名模块 → 在 `main.rs` 的 match 中分发。
 
@@ -47,7 +47,7 @@ Rust edition 2021，无 workspace，单 crate（`rust-version = 1.80`）。GitHu
 
 ## 测试
 
-- 单元测试：`cargo test`（纯函数：`human_bytes`、`parse_env_file`、`ApiClient::url` 编码、版本号 `normalize_version`、`self_upgrade` 的平台映射/资产名/SHA256SUMS 解析、`sub` 的订阅名校验/地址脱敏/命名订阅存取与切换、`ui` 的可见宽度/截断/框对齐；以 `#[cfg(test)]` 模块内联在各源文件）
+- 单元测试：`cargo test`（纯函数：`human_bytes`、`on_off`、`parse_env_file`、`ApiClient::url` 编码、版本号 `normalize_version`、`self_upgrade` 的平台映射/资产名/SHA256SUMS 解析、`sub` 的订阅名校验/地址脱敏/命名订阅存取与切换、`Configs` 容错反序列化、`config set` 的字段映射/端口冲突校验/读回对比、`cli` 开关与端口解析、`ui` 的可见宽度/截断/框对齐；以 `#[cfg(test)]` 模块内联在各源文件）
 - 静态检查：`cargo clippy --all-targets -- -D warnings`
 - 真实环境冒烟：在装有 mihomo 的本机上实际运行子命令验证（如 `mihomo-cli status`、`mihomo-cli proxy list`），只读优先
 

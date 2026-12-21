@@ -12,7 +12,7 @@ mod ui;
 
 use anyhow::Result;
 use clap::Parser;
-use cli::{Cli, Command, ConfigAction, GroupAction, RuleAction, SubAction};
+use cli::{Cli, Command, GroupAction, RuleAction, SubAction};
 
 /// 恢复 `SIGPIPE` 的默认处置。
 ///
@@ -57,9 +57,7 @@ async fn run() -> Result<()> {
         Command::Conn { action } => cmds::conn::run(&client, action).await,
         Command::Logs { level } => cmds::logs::run(&client, &level).await,
         Command::Mode { mode } => cmds::mode::run(&client, mode).await,
-        Command::Config {
-            action: ConfigAction::Reload,
-        } => cmds::config::run(&client).await,
+        Command::Config { action } => cmds::config::run(&client, action).await,
         Command::Service { action } => cmds::service::run(&client, action).await,
         Command::Sub { action } => match action {
             SubAction::List => cmds::sub::list(),
